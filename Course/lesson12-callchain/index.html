@@ -1,0 +1,477 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>第 12 课 · 前端数据进入后的完整调用链</title>
+<style>
+:root{
+  --bg:#0f1216; --panel:#161b22; --panel2:#1b222c; --line:#2a3340; --line2:#37414f;
+  --txt:#e6edf3; --muted:#8b98a8; --accent:#4aa8ff; --accent2:#ffb454;
+  --ok:#3fb950; --warn:#d29922; --bad:#f85149; --chip:#22303f; --mono:"Cascadia Code","Consolas","Microsoft YaHei",monospace;
+}
+*{box-sizing:border-box}
+html,body{height:100%}
+body{margin:0;height:100vh;overflow:hidden;display:grid;grid-template-rows:auto minmax(0,1fr);background:var(--bg);color:var(--txt);font:14px/1.6 "Microsoft YaHei",system-ui,sans-serif}
+a{color:var(--accent);text-decoration:none}
+a:hover{text-decoration:underline}
+header{z-index:20;background:linear-gradient(180deg,#12171e,#0f1216);border-bottom:1px solid var(--line);padding:12px 20px 10px}
+h1{font-size:18px;margin:0 0 4px;letter-spacing:.3px}
+h1 .sub{font-size:12px;color:var(--muted);font-weight:400;margin-left:10px}
+.meta{font-size:12px;color:var(--muted);display:flex;gap:16px;flex-wrap:wrap;margin-bottom:10px}
+.meta b{color:var(--txt);font-weight:600}
+.toolbar{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.tabs{display:flex;gap:6px;flex-wrap:wrap}
+.tab{border:1px solid var(--line2);background:var(--panel);color:var(--txt);padding:5px 12px;border-radius:999px;cursor:pointer;font-size:12.5px}
+.tab:hover{border-color:var(--accent)}
+.tab.active{background:var(--chip);border-color:var(--accent);color:#dff0ff}
+.tab .q{color:var(--muted);font-size:11px;margin-left:4px}
+.ctrl{display:flex;gap:6px;align-items:center}
+button.btn{border:1px solid var(--line2);background:var(--panel2);color:var(--txt);padding:5px 10px;border-radius:6px;cursor:pointer;font-size:12.5px}
+button.btn:hover{border-color:var(--accent)}
+button.btn:disabled{opacity:.4;cursor:not-allowed}
+button.btn.primary{background:#123a5e;border-color:#2a5f8f}
+input[type=search]{background:var(--panel);border:1px solid var(--line2);color:var(--txt);border-radius:6px;padding:6px 10px;width:230px;font-size:13px}
+input[type=search]:focus{outline:none;border-color:var(--accent)}
+#scenNote{font-size:12px;color:var(--accent2);margin-top:8px}
+main{display:grid;grid-template-columns:minmax(0,1fr) 7px var(--detail-w,460px);min-height:0;overflow:hidden}
+#flow{min-width:0;overflow:auto;padding:14px 18px 40px;scroll-behavior:smooth}
+#splitter{cursor:col-resize;background:var(--line);position:relative;touch-action:none;transition:background .12s}
+#splitter:hover,#splitter.dragging{background:var(--accent)}
+#splitter::after{content:"";position:absolute;left:2px;top:50%;transform:translateY(-50%);width:3px;height:46px;border-radius:2px;background:var(--line2)}
+#splitter:hover::after,#splitter.dragging::after{background:#0b0f14;opacity:.55}
+.stage{margin:0 0 14px}
+.stage h2{font-size:13px;color:var(--muted);font-weight:600;letter-spacing:.5px;margin:0 0 8px;display:flex;align-items:center;gap:8px}
+.stage h2 .count{font-size:11px;color:var(--muted);background:var(--chip);border-radius:999px;padding:0 7px}
+.node{display:flex;gap:10px;width:100%;text-align:left;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:9px 11px;margin:0 0 7px;cursor:pointer;color:var(--txt);transition:border-color .12s,background .12s,opacity .12s}
+.node:hover{border-color:var(--accent);background:var(--panel2)}
+.node.active{border-color:var(--accent);background:#132132;box-shadow:0 0 0 1px var(--accent) inset}
+.node.current{border-color:var(--accent2);background:#211a10;box-shadow:0 0 0 1px var(--accent2) inset}
+.node.dim{opacity:.28}
+.node .idx{font:12px var(--mono);color:var(--muted);min-width:38px;text-align:right;padding-top:1px}
+.node .body{min-width:0;display:flex;flex-direction:column;gap:2px}
+.node .t{font-size:13.5px;font-weight:600}
+.node .f{font:11.5px var(--mono);color:var(--accent)}
+.node .d{font-size:12px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.node .tag{font-size:10.5px;color:#c8d6e5;background:var(--chip);border:1px solid var(--line2);border-radius:4px;padding:0 5px;margin-left:6px;font-weight:400}
+#detail{background:var(--panel);border-left:1px solid var(--line);padding:16px 18px 40px;overflow:auto;scroll-behavior:smooth}
+#detail h3{font-size:15px;margin:0 0 6px;line-height:1.4}
+#detail .crumb{font-size:12px;color:var(--muted);margin-bottom:10px}
+#detail .path{font:12px var(--mono);color:var(--accent);word-break:break-all;margin-bottom:8px}
+#detail .path .ln{color:var(--accent2)}
+.btns{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 12px}
+#detail .label{font-size:11.5px;color:var(--muted);text-transform:uppercase;letter-spacing:.6px;margin:12px 0 4px}
+#detail .desc{font-size:13px;color:#d7e1ec}
+.io{display:grid;grid-template-columns:1fr;gap:4px;font-size:12.5px}
+.io div{background:var(--panel2);border:1px solid var(--line);border-radius:6px;padding:5px 8px;color:#cfd9e4}
+.chips{display:flex;gap:6px;flex-wrap:wrap}
+.chip{font-size:12px;border:1px solid var(--line2);background:var(--panel2);color:var(--txt);border-radius:999px;padding:2px 9px;cursor:pointer}
+.chip:hover{border-color:var(--accent)}
+pre{background:#0b0f14;border:1px solid var(--line);border-radius:8px;padding:10px 12px;overflow:auto;font:12px/1.55 var(--mono);color:#cfe3f5;margin:0}
+pre .cm{color:#6f8fa6}
+.snap{margin-top:12px;border-top:1px dashed var(--line2);padding-top:10px}
+.snap h4{font-size:12.5px;margin:0 0 6px;color:var(--accent2)}
+.snap .warn{font-size:11px;color:var(--muted);margin-top:4px}
+#empty{color:var(--muted);font-size:13px;padding:10px 2px}
+#stepInfo{font-size:12px;color:var(--accent2);min-width:98px;white-space:nowrap}
+kbd{background:var(--chip);border:1px solid var(--line2);border-radius:4px;padding:0 4px;font:11px var(--mono)}
+@media (max-width:1100px){
+  body{display:block;height:auto;overflow:auto}
+  main{display:block;overflow:visible}
+  #flow{overflow:visible;padding:12px 14px 20px}
+  #splitter{display:none}
+  #detail{border-left:0;border:1px solid var(--line);border-radius:10px;margin:0 14px 20px;max-height:none}
+}
+/* ---- 笔记区 ---- */
+.hint{font-size:11.5px;color:var(--muted);margin:-4px 0 6px;line-height:1.5}
+.hint code{background:var(--chip);border:1px solid var(--line2);border-radius:4px;padding:0 4px;font:11px var(--mono)}
+.note-colors{display:flex;gap:7px;margin:2px 0 8px}
+.swatch{width:20px;height:20px;border-radius:50%;border:2px solid transparent;cursor:pointer;padding:0}
+.swatch.sel{border-color:#fff;box-shadow:0 0 0 2px #0b0f14 inset}
+textarea#noteText{width:100%;min-height:78px;resize:vertical;background:#0b0f14;border:1px solid var(--line2);color:var(--txt);border-radius:8px;padding:8px 10px;font:12.5px/1.65 "Microsoft YaHei",sans-serif}
+textarea#noteText:focus{outline:none;border-color:var(--accent)}
+.note-foot{display:flex;justify-content:space-between;align-items:center;margin-top:6px}
+.note-foot #noteStatus{font-size:11.5px;color:var(--muted)}
+.node .ndot{width:7px;height:7px;border-radius:50%;display:inline-block;margin-right:6px;vertical-align:middle}
+.node.has-note .t{color:#fff}
+</style>
+</head>
+<body>
+<header>
+  <h1>第 12 课 · 前端数据进入后的完整调用链<span class="sub">lesson-12-rag-quality-fallback · RAG 质量兜底</span></h1>
+  <div class="meta">
+    <span>仓库：<b id="metaRepo">—</b></span>
+    <span>发布版本：<b id="metaRelease">—</b></span>
+    <span>节点：<b>46</b></span>
+    <span>提示：点节点看解释与源码；「VS Code 打开」跳到对应行；拖动中间竖线可调左右宽度</span>
+  </div>
+  <div class="toolbar">
+    <div class="tabs" id="tabs"></div>
+    <div class="ctrl">
+      <button class="btn" id="btnPrev" title="上一步（←）">◀ 上一步</button>
+      <button class="btn primary" id="btnNext" title="下一步（→）">下一步 ▶</button>
+      <button class="btn" id="btnReset" title="清空场景">清空场景</button>
+      <span id="stepInfo">—</span>
+    </div>
+    <input type="search" id="search" placeholder="过滤节点：函数名 / 文件名 / 关键词…（/ 聚焦）" />
+    <label class="btn" style="display:flex;align-items:center;gap:6px;cursor:pointer"><input type="checkbox" id="onlyNotes" style="accent-color:var(--accent2)" /> 只看有笔记</label>
+    <span id="noteCount" class="btn" style="cursor:default;color:var(--accent2)">笔记 0</span>
+    <button class="btn" id="btnExport">导出笔记</button>
+    <button class="btn" id="btnImport">导入笔记</button>
+    <input type="file" id="importFile" accept=".json" style="display:none" />
+  </div>
+  <div id="scenNote"></div>
+</header>
+<main>
+  <div id="flow"></div>
+  <div id="splitter" title="拖动调整左右宽度，双击恢复默认"></div>
+  <aside id="detail"><div id="empty">← 点击左侧任意节点开始。<br><br>顶部场景按钮可逐步推演数据流（点「下一步 ▶」）；右侧「我的笔记」可选颜色并写一句话，左侧卡片会带颜色标记；工具栏支持「只看有笔记」和「导出/导入」。</div></aside>
+</main>
+<script>
+const DATA = {"meta": {"title": "第 12 课 · 前端数据进入后的完整调用链", "subtitle": "lesson-12-rag-quality-fallback · RAG 质量兜底", "release": "2026-09-04", "repo": "D:\\小哲agent\\Course\\xiaozhe-E-commerce", "helperPort": 8765, "nodeCount": 46}, "stages": ["① 入口与装配", "② Agent 编排", "③ RAG 检索", "④ 质量判断", "⑤ 渲染与模型", "⑥ 成本与状态", "⑦ 响应与回显"], "nodes": [{"id": "frontend_send", "stage": "① 入口与装配", "title": "前端调试台发起 POST /chat", "file": "frontend/src/hooks/useAgentChat.ts", "line": 288, "end": 306, "tag": "TS", "desc": "fetch 把调试台状态拼成请求体发给 Agent：session_id、runtime_*、user_message、debug、runtime_context。", "io": ["入：输入框文字 + 当前选中用户（演示用户）", "出：JSON 请求体 → http://localhost:8000/chat"], "up": [], "down": ["route_chat"], "snippet": "const response = await fetch(`${AGENT_BASE_URL}/chat`, {\n  method: \"POST\",\n  headers: { \"Content-Type\": \"application/json\" },\n  body: JSON.stringify({\n    session_id: conversation.sessionId,\n    runtime_user_id: selectedUser.profile.userId,\n    runtime_member_level: selectedUser.profile.memberLevel,\n    runtime_risk_level: selectedUser.profile.riskLevel,\n    user_message: text,\n    debug: true,\n    runtime_context: runtimeContext,\n  }),\n});"}, {"id": "route_chat", "stage": "① 入口与装配", "title": "POST /chat 路由（HTTP 层唯一入口）", "file": "agent-course-versions/lesson-12-rag-quality-fallback/backend/api/routes.py", "line": 34, "end": 38, "tag": "函数", "desc": "FastAPI 把 JSON 反序列化为 ChatRequest（校验失败直接 422），然后通过 provider 调 Agent。HTTP 层不写业务。", "io": ["入：request JSON", "出：ChatResponse（response_model 约束）"], "up": ["frontend_send"], "down": ["schema_chatrequest", "observe_chat"], "snippet": "@router.post(\"/chat\", response_model=ChatResponse)\ndef chat(request: ChatRequest) -> ChatResponse:\n    \\\"\\\"\\\"把聊天请求交给 Agent 编排层处理。\\\"\\\"\\\"\n\n    return agent_provider().chat(request)"}, {"id": "schema_chatrequest", "stage": "① 入口与装配", "title": "ChatRequest 契约（9 个字段）", "file": "agent-course-versions/lesson-12-rag-quality-fallback/backend/api/schemas.py", "line": 25, "end": 36, "tag": "类", "desc": "session_id / runtime_user_id / runtime_nickname / runtime_member_level / runtime_risk_level / user_message / reasoning_view / debug / runtime_context。调试台多发的 history_messages 没有该字段，Pydantic 默认忽略。", "io": ["入：前端 JSON", "出：带类型的 ChatRequest 实例"], "up": ["route_chat"], "down": ["observe_chat"], "snippet": "class ChatRequest(BaseModel):\n    \\\"\\\"\\\"调试后台发给 Agent 的一次聊天请求。\\\"\\\"\\\"\n\n    session_id: str = Field(..., description=\"当前对话会话 ID\")\n    runtime_user_id: str = Field(..., description=\"调试后台当前选择的可信用户 ID\")\n    ...\n    user_message: str = Field(..., description=\"用户输入的问题\")\n    debug: bool = True\n    runtime_context: dict[str, Any] | None = None"}, {"id": "app_create", "stage": "① 入口与装配", "title": "create_app / include_router（provider 模式）", "file": "agent-course-versions/lesson-12-rag-quality-fallback/backend/main.py", "line": 20, "end": 31, "tag": "函数", "desc": "装配 FastAPI、CORS 和路由。路由拿的是 lambda 而不是 agent 本体——晚绑定，方便测试替换。", "io": ["入：无", "出：FastAPI app"], "up": [], "down": ["route_chat"], "snippet": "def create_app() -> FastAPI:\n    app = FastAPI(title=\"Lesson 12 Xiaozhe Agent RAG Quality Fallback\")\n    app.add_middleware(CORSMiddleware, allow_origins=[\"*\"], ...)\n    app.include_router(create_router(lambda: agent))\n    return app"}, {"id": "agent_singleton", "stage": "① 入口与装配", "title": "模块级 Lesson12Agent 单例", "file": "agent-course-versions/lesson-12-rag-quality-fallback/backend/main.py", "line": 34, "end": 35, "tag": "装配", "desc": "进程启动时创建一个 Agent，进程内共享其 embedding 缓存与向量库缓存（不是每请求新建）。", "io": ["入：无", "出：agent 实例供 provider 取用"], "up": [], "down": ["agent_init"], "snippet": "agent = Lesson12Agent()\napp = create_app()"}, {"id": "observe_chat", "stage": "① 入口与装配", "title": "@observe_chat 观测装饰器", "file": "agent-course-versions/course_runtime/course_logging.py", "line": 318, "end": 350, "tag": "装饰器", "desc": "课程共享装饰器：记录 CHAT_REQUEST_STARTED / COMPLETED / FAILED 与耗时；异常会重抛，因此模型调用超时最终表现为 HTTP 500。", "io": ["入：chat 方法", "出：带日志与计时的 chat 方法"], "up": ["route_chat"], "down": ["agent_chat"], "snippet": "def observe_chat(func):\n    @functools.wraps(func)\n    def wrapper(*args, **kwargs):\n        ...\n        log_course_event(\"CHAT_REQUEST_STARTED\", \"收到聊天请求\", ...)\n        try:\n            result = func(*args, **kwargs)\n        except Exception as exc:\n            log_course_event(\"CHAT_REQUEST_FAILED\", \"chat操作失败\", ...)\n            raise"}, {"id": "agent_init", "stage": "② Agent 编排", "title": "Lesson12Agent.__init__", "file": "agent-course-versions/lesson-12-rag-quality-fallback/backend/agents/customer_service_agent.py", "line": 130, "end": 146, "tag": "函数", "desc": "初始化会话计数 dict，并保存可注入依赖（embedding 客户端、chat 的 httpx client 与配置），方便测试时替换。", "io": ["入：可选注入参数", "出：Agent 实例"], "up": ["agent_singleton"], "down": ["agent_chat"], "snippet": "self._message_count_by_session: dict[str, int] = {}\nself._embedding_client = embedding_client\nself._chat_http_client = chat_http_client"}, {"id": "agent_chat", "stage": "② Agent 编排", "title": "Lesson12Agent.chat（主流程，全课心脏）", "file": "agent-course-versions/lesson-12-rag-quality-fallback/backend/agents/customer_service_agent.py", "line": 148, "end": 239, "tag": "函数", "desc": "串起整条链：env → 会话计数 → RAG 检索 → 置信判断 → 引用 → 意图 → 三分支 → 成本 → 质量汇总 → 状态 → 响应。", "io": ["入：ChatRequest", "出：ChatResponse"], "up": ["observe_chat", "agent_init"], "down": ["load_env", "session_counter", "retrieve_call", "confidence_check", "reliable_gate", "build_citations", "classify_intent", "branch_dispatch", "cost_summary", "run_quality_check", "session_state_build", "response_return"], "snippet": "@observe_chat\ndef chat(self, request: ChatRequest) -> ChatResponse:\n    load_course_env()\n    self._message_count_by_session[request.session_id] = ...\n    raw_hits = retrieve_knowledge(request.user_message, embedding_client=self._embedding_client)\n    low_confidence = is_low_confidence(raw_hits)\n    reliable_hits = [] if low_confidence else raw_hits\n    citations = build_citations(reliable_hits)\n    intent = classify_intent(request.user_message, reliable_hits)\n    ..."}, {"id": "load_env", "stage": "② Agent 编排", "title": "load_course_env（共享配置加载）", "file": "agent-course-versions/lesson-12-rag-quality-fallback/backend/config/settings.py", "line": 37, "end": 53, "tag": "函数", "desc": "逐行解析课程根目录的 course.env 并 setdefault 进 os.environ：Key、base_url、模型名都在这里就位。", "io": ["入：AGENT_COURSE_ENV 或默认路径", "出：os.environ 中的 AGENT_* 变量"], "up": ["agent_chat"], "down": [], "snippet": "env_path = Path(os.getenv(\"AGENT_COURSE_ENV\", str(DEFAULT_COURSE_ENV_PATH))).expanduser()\nfor raw_line in env_path.read_text(encoding=\"utf-8\").splitlines():\n    ...\n    os.environ.setdefault(key, value)"}, {"id": "session_counter", "stage": "② Agent 编排", "title": "会话消息计数（不是记忆）", "file": "agent-course-versions/lesson-12-rag-quality-fallback/backend/agents/customer_service_agent.py", "line": 153, "end": 156, "tag": "状态", "desc": "进程内 dict 按 session_id 累加计数，只用于展示 message_count。第 12 课还没有多轮记忆（capabilities memory:false）。", "io": ["入：request.session_id", "出：message_count"], "up": ["agent_chat"], "down": [], "snippet": "self._message_count_by_session[request.session_id] = (\n    self._message_count_by_session.get(request.session_id, 0) + 1\n)\nmessage_count = self._message_count_by_session[request.session_id]"}, {"id": "retrieve_call", "stage": "② Agent 编排", "title": "调用 RAG 检索", "file": "agent-course-versions/lesson-12-rag-quality-fallback/backend/agents/customer_service_agent.py", "line": 157, "end": 158, "tag": "调用", "desc": "把用户原话交给检索层，拿到候选命中 raw_hits；紧接着记一条 RAG_RETRIEVED 教学日志（含每个 chunk 分数）。", "io": ["入：request.user_message", "出：list[KnowledgeHit]"], "up": ["agent_chat"], "down": ["retrieve_knowledge"], "snippet": "raw_hits = retrieve_knowledge(request.user_message, embedding_client=self._embedding_client)\nlog_course_event(\"RAG_RETRIEVED\", \"候选知识检索完成\", teaching=True, hit_count=len(raw_hits), scores=...)"}, {"id": "confidence_check", "stage": "② Agent 编排", "title": "调用置信判断", "file": "agent-course-versions/lesson-12-rag-quality-fallback/backend/agents/customer_service_agent.py", "line": 159, "end": 160, "tag": "调用", "desc": "用最高分和 0.68 阈值判断「这些命中够不够支撑回答」，并记录 CONFIDENCE_DECIDED 日志。", "io": ["入：raw_hits", "出：low_confidence: bool"], "up": ["agent_chat"], "down": ["is_low_confidence"], "snippet": "low_confidence = is_low_confidence(raw_hits)\nlog_course_event(\"CONFIDENCE_DECIDED\", \"RAG置信度判断完成\", teaching=True, ...)"}, {"id": "reliable_gate", "stage": "② Agent 编排", "title": "可靠命中闸门（本课关键 2 行）", "file": "agent-course-versions/lesson-12-rag-quality-fallback/backend/agents/customer_service_agent.py", "line": 161, "end": 163, "tag": "关键", "desc": "低置信时把命中清空 → 后面既不会生成 citations，也不会走「有依据」分支。这是「命中≠命对」的落地点。", "io": ["入：raw_hits + low_confidence", "出：reliable_hits（可能为空）"], "up": ["agent_chat"], "down": ["build_citations"], "snippet": "reliable_hits = [] if low_confidence else raw_hits\ncitations = build_citations(reliable_hits)\nlog_course_event(\"CITATIONS_BUILT\", \"可靠引用生成完成\", ...)"}, {"id": "build_citations", "stage": "② Agent 编排", "title": "build_citations（只给可靠命中发引用）", "file": "agent-course-versions/lesson-12-rag-quality-fallback/backend/agents/customer_service_agent.py", "line": 21, "end": 35, "tag": "函数", "desc": "把可靠命中编号成 C1、C2…，携带 source_title / source_path / chunk_id / score / snippet。引用是证据，不允许模型临场编。", "io": ["入：reliable_hits", "出：list[Citation]"], "up": ["reliable_gate"], "down": [], "snippet": "return [\n    Citation(\n        citation_id=f\"C{index}\",\n        source_title=hit.chunk.title,\n        source_path=hit.chunk.source_path,\n        chunk_id=hit.chunk.chunk_id,\n        score=hit.score,\n        snippet=hit.chunk.text,\n    )\n    for index, hit in enumerate(hits, start=1)\n]"}, {"id": "classify_intent", "stage": "② Agent 编排", "title": "classify_intent（关键词规则 + 顺序即优先级）", "file": "agent-course-versions/lesson-12-rag-quality-fallback/backend/agents/customer_service_agent.py", "line": 106, "end": 124, "tag": "函数", "desc": "按 投诉→退款→物流→优惠→商品→寒暄 的顺序做关键词匹配；有检索命中时兜底 product_consult，都没命中返回 unknown。第 12 课不再调用分类模型。", "io": ["入：user_message + reliable_hits", "出：Intent（7 值枚举之一）"], "up": ["agent_chat"], "down": ["branch_dispatch"], "snippet": "if any(word in message for word in [\"投诉\", \"举报\", \"赔偿\", \"曝光\", \"315\"]):\n    return \"complaint\"\nif any(word in message for word in [\"退款\", \"退货\", \"取消订单\", ...]):\n    return \"refund_request\"\n...\nif any(word in message for word in [\"优惠\", \"活动\", \"会员价\", \"券\", \"满减\", \"折扣\"]):\n    return \"promotion_consult\"\n...\nif hits:\n    return \"product_consult\"\nreturn \"unknown\\\""}, {"id": "branch_dispatch", "stage": "② Agent 编排", "title": "三分支调度（本课的决策核心）", "file": "agent-course-versions/lesson-12-rag-quality-fallback/backend/agents/customer_service_agent.py", "line": 166, "end": 184, "tag": "关键", "desc": "①有可靠命中→真实模型回答+citations；②无命中但寒暄→固定寒暄话术；③其余→固定兜底话术。分支③不调用模型，所以不产生模型费用。", "io": ["入：reliable_hits + intent", "出：messages + answer + low_confidence_action"], "up": ["classify_intent"], "down": ["render_rag_messages", "render_general_messages", "fallback_answer", "general_answer", "call_chat_model"], "snippet": "if reliable_hits:\n    messages = render_quality_checked_rag_messages(request, intent, reliable_hits, low_confidence)\n    answer = call_chat_model(messages, ...)\n    low_confidence_action = \"answer_with_citations\"\nelif intent == \"general_chat\":\n    messages = render_general_chat_messages(request, intent)\n    answer = build_general_chat_answer()\n    low_confidence_action = \"general_chat_without_citations\"\nelse:\n    messages = render_quality_checked_rag_messages(request, intent, reliable_hits, low_confidence)\n    answer = build_fallback_answer()\n    low_confidence_action = \"clarify_or_handoff\\\""}, {"id": "session_state_build", "stage": "② Agent 编排", "title": "session_state 组装（调试台读的就是这里）", "file": "agent-course-versions/lesson-12-rag-quality-fallback/backend/agents/customer_service_agent.py", "line": 193, "end": 229, "tag": "状态", "desc": "把 rag（含 confidence_level、low_confidence_action、matched_chunk_ids、阈值）、cost_observation、rag_quality 和 runtime_context 打成一个 dict。", "io": ["入：本轮所有中间结果", "出：session_state dict"], "up": ["agent_chat"], "down": ["response_return"], "snippet": "session_state = {\n    \"agent_version\": \"lesson-12-rag-quality-fallback\",\n    \"rag\": { \"mode\": \"quality_checked_vector_retrieval\", \"confidence_level\": ...,\n             \"low_confidence_action\": ..., \"matched_chunk_ids\": ... },\n    \"rag_quality\": { \"case_count\": ..., \"passed_cases\": ... },\n    \"next_gap\": \"...\",\n}"}, {"id": "response_return", "stage": "② Agent 编排", "title": "返回 ChatResponse", "file": "agent-course-versions/lesson-12-rag-quality-fallback/backend/agents/customer_service_agent.py", "line": 231, "end": 239, "tag": "返回", "desc": "六个字段一次性返回；FastAPI 按 response_model 序列化，@observe_chat 记录 COMPLETED 与耗时。", "io": ["入：answer/citations/cost/state", "出：ChatResponse → 前端"], "up": ["session_state_build"], "down": [], "snippet": "return ChatResponse(\n    session_id=request.session_id,\n    answer=answer,\n    intent=intent,\n    citations=citations,\n    cost_summary=cost_summary,\n    reasoning_summary=reasoning_summary,\n    session_state=session_state,\n)"}, {"id": "retrieve_knowledge", "stage": "③ RAG 检索", "title": "retrieve_knowledge（五步检索）", "file": "agent-course-versions/lesson-12-rag-quality-fallback/backend/rag/retrieval.py", "line": 67, "end": 84, "tag": "函数", "desc": "①问题向量化 ②判断是否问历史 ③取进程内向量库 ④按 effective_status 过滤 ⑤cosine 打分、≥0.2 入选、降序取 top_k(2)。", "io": ["入：query + embedding_client", "出：list[KnowledgeHit]（含 score）"], "up": ["retrieve_call"], "down": ["embed_text", "ask_history", "get_vector_store", "status_filter", "cosine"], "snippet": "query_embedding = embed_text(query, embedding_client)\nasks_for_history = query_asks_for_history(query)\nhits: list[KnowledgeHit] = []\nfor record in get_vector_store(embedding_client=embedding_client):\n    if not should_include_chunk_for_query(record.chunk, asks_for_history):\n        continue\n    score = cosine_similarity(query_embedding, record.embedding)\n    if score >= threshold:\n        hits.append(KnowledgeHit(chunk=record.chunk, score=round(score, 3)))\nreturn sorted(hits, key=lambda hit: hit.score, reverse=True)[:top_k]"}, {"id": "embed_text", "stage": "③ RAG 检索", "title": "embed_text（取默认客户端）", "file": "agent-course-versions/lesson-12-rag-quality-fallback/backend/embeddings/client.py", "line": 132, "end": 136, "tag": "函数", "desc": "没有注入 client 时用模块级 DEFAULT_EMBEDDING_CLIENT；测试时可传 mock。", "io": ["入：text", "出：list[float] 向量"], "up": ["retrieve_knowledge"], "down": ["embed_method"], "snippet": "client = embedding_client or DEFAULT_EMBEDDING_CLIENT\nreturn client.embed(text)"}, {"id": "embed_method", "stage": "③ RAG 检索", "title": "EmbeddingClient.embed（真实 HTTP 调用）", "file": "agent-course-versions/lesson-12-rag-quality-fallback/backend/embeddings/client.py", "line": 57, "end": 76, "tag": "函数", "desc": "sha256(base_url, model, text) 做文本级缓存；未命中则 POST {base_url}/embeddings，解析 data[0].embedding 并缓存。", "io": ["入：text", "出：向量（缓存命中则不发请求）"], "up": ["embed_text"], "down": ["embed_settings"], "snippet": "api_key, base_url, model = self._settings()\ncache_key = self._cache_key(base_url, model, text)\nif cache_key in self._cache:\n    return self._cache[cache_key]\nresponse = self._post(f\"{base_url}/embeddings\", headers=..., json={\"model\": model, \"input\": text})\nresponse.raise_for_status()\nembedding = response.json()[\"data\"][0][\"embedding\"]"}, {"id": "embed_settings", "stage": "③ RAG 检索", "title": "EmbeddingClient._settings（Key/base_url/model）", "file": "agent-course-versions/lesson-12-rag-quality-fallback/backend/embeddings/client.py", "line": 45, "end": 55, "tag": "函数", "desc": "Key 缺失或仍是占位值 → 直接 raise（检索无法降级）；base_url 取 AGENT_OPENAI_BASE_URL，模型取 AGENT_EMBEDDING_MODEL。", "io": ["入：无（读 env）", "出：(api_key, base_url, model)"], "up": ["embed_method"], "down": [], "snippet": "load_course_env()\napi_key = self.api_key or os.getenv(\"AGENT_OPENAI_API_KEY\")\nif api_key_is_missing(api_key):\n    raise RuntimeError(\"AGENT_OPENAI_API_KEY 未配置，无法调用商用 embedding 模型。\")\nbase_url = (self.base_url or os.getenv(\"AGENT_OPENAI_BASE_URL\", DEFAULT_EMBEDDING_BASE_URL)).rstrip(\"/\")\nmodel = self.model or os.getenv(\"AGENT_EMBEDDING_MODEL\", DEFAULT_EMBEDDING_MODEL)"}, {"id": "get_vector_store", "stage": "③ RAG 检索", "title": "get_vector_store（进程内懒加载缓存）", "file": "agent-course-versions/lesson-12-rag-quality-fallback/backend/rag/retrieval.py", "line": 57, "end": 64, "tag": "函数", "desc": "用 weakref 按 embedding 客户端缓存整库向量，避免每轮重建；首次调用 build_vector_store 批量向量化全部 chunk。", "io": ["入：embedding_client", "出：list[VectorRecord]"], "up": ["retrieve_knowledge"], "down": ["build_chunks", "embed_many"], "snippet": "client = embedding_client or DEFAULT_EMBEDDING_CLIENT\nif client not in _VECTOR_STORE_CACHE:\n    # 课程版先做进程内懒加载缓存；生产里还要接入知识版本和模型版本失效机制。\n    _VECTOR_STORE_CACHE[client] = build_vector_store(embedding_client=client)\nreturn _VECTOR_STORE_CACHE[client]"}, {"id": "build_chunks", "stage": "③ RAG 检索", "title": "build_knowledge_chunks（Markdown→chunk）", "file": "agent-course-versions/lesson-12-rag-quality-fallback/backend/rag/knowledge_base.py", "line": 173, "end": 197, "tag": "函数", "desc": "遍历 knowledge/*.md：解析 front matter → 按 ## 切章节 → 读 <!-- chunk_id; keywords; effective_status --> → 超长按 420/80 切分。chunk_id 来自元数据而不是随机生成。", "io": ["入：默认 knowledge 目录", "出：list[KnowledgeChunk]"], "up": ["get_vector_store"], "down": ["parse_sections", "split_chunks"], "snippet": "for document in load_source_documents():\n    for section in parse_sections(document):\n        section_chunks = split_into_chunks(section.text, chunk_size, overlap)\n        for chunk_index, chunk_text in enumerate(section_chunks, start=1):\n            base_chunk_id = section.chunk_id or f\"{Path(section.source_path).stem}-s{section.section_index}\"\n            chunks.append(KnowledgeChunk(chunk_id=..., text=chunk_text))"}, {"id": "parse_sections", "stage": "③ RAG 检索", "title": "parse_sections（按标题切业务章节）", "file": "agent-course-versions/lesson-12-rag-quality-fallback/backend/rag/knowledge_base.py", "line": 85, "end": 151, "tag": "函数", "desc": "遇到 `## ` 就落一节；`<!-- ... -->` 行被解析成章节元数据（chunk_id / keywords / effective_status）。", "io": ["入：SourceDocument", "出：list[KnowledgeSection]"], "up": ["build_chunks"], "down": ["split_chunks"], "snippet": "if line.startswith(\"## \"):\n    flush_section()\n    current_title = line.removeprefix(\"## \").strip()\n    continue\nparsed_metadata = parse_section_metadata(line)\nif parsed_metadata:\n    current_section_metadata.update(parsed_metadata)"}, {"id": "split_chunks", "stage": "③ RAG 检索", "title": "split_into_chunks（420 字符 / 80 重叠）", "file": "agent-course-versions/lesson-12-rag-quality-fallback/backend/rag/knowledge_base.py", "line": 154, "end": 170, "tag": "函数", "desc": "短文本整段返回；长文本按 CHUNK_SIZE=420、CHUNK_OVERLAP=80 滑窗切分，多段时 chunk_id 追加 -c1/-c2。", "io": ["入：章节文本", "出：list[str]"], "up": ["parse_sections", "build_chunks"], "down": [], "snippet": "step = max(1, chunk_size - overlap)\nwhile start < len(normalized):\n    end = min(len(normalized), start + chunk_size)\n    chunks.append(normalized[start:end])"}, {"id": "embed_many", "stage": "③ RAG 检索", "title": "EmbeddingClient.embed_many（批量向量化）", "file": "agent-course-versions/lesson-12-rag-quality-fallback/backend/embeddings/client.py", "line": 78, "end": 112, "tag": "函数", "desc": "整库一次批量请求，按 index 排序回填缓存；之后同类查询只付一次 embedding 费用。", "io": ["入：list[str]", "出：list[list[float]]"], "up": ["get_vector_store"], "down": [], "snippet": "if missing_texts:\n    response = self._post(f\"{base_url}/embeddings\", ..., json={\"model\": model, \"input\": missing_texts})\n    data = sorted(payload[\"data\"], key=lambda item: int(item.get(\"index\", 0)))\n    for cache_key, item in zip(missing_keys, data):\n        self._cache[cache_key] = [float(value) for value in item[\"embedding\"]]"}, {"id": "ask_history", "stage": "③ RAG 检索", "title": "query_asks_for_history（是否问历史）", "file": "agent-course-versions/lesson-12-rag-quality-fallback/backend/rag/knowledge_base.py", "line": 206, "end": 210, "tag": "函数", "desc": "用户明确说「历史 / 复盘 / 双11 / 2024」才为 True；普通咨询为 False，旧规则不参与检索。", "io": ["入：query", "出：bool"], "up": ["retrieve_knowledge"], "down": ["status_filter"], "snippet": "lowered_query = query.lower()\nreturn any(term in lowered_query for term in [\"历史\", \"复盘\", \"双11\", \"2024\"])"}, {"id": "status_filter", "stage": "③ RAG 检索", "title": "should_include_chunk_for_query（状态门控）", "file": "agent-course-versions/lesson-12-rag-quality-fallback/backend/rag/knowledge_base.py", "line": 213, "end": 219, "tag": "关键", "desc": "active 一律放行；expired / scheduled 只有用户明确问历史时才放行。这样 2024 双11 旧口径不会污染当前回答。", "io": ["入：chunk + asks_for_history", "出：bool"], "up": ["ask_history"], "down": [], "snippet": "if chunk.effective_status == \"active\":\n    return True\n# 用户明确问历史活动或复盘时，允许 historical 片段参与检索；普通咨询默认只看当前有效规则。\nreturn asks_for_history"}, {"id": "cosine", "stage": "③ RAG 检索", "title": "cosine_similarity（余弦相似度）", "file": "agent-course-versions/lesson-12-rag-quality-fallback/backend/rag/retrieval.py", "line": 21, "end": 31, "tag": "函数", "desc": "点积除以模长；维度不一致直接 ValueError（防配置错），零向量返回 0.0。", "io": ["入：两个向量", "出：0.0–1.0 分数"], "up": ["retrieve_knowledge"], "down": [], "snippet": "if len(left) != len(right):\n    raise ValueError(f\"向量维度不一致：left={len(left)}, right={len(right)}\")\ndot = sum(left_value * right_value for left_value, right_value in zip(left, right))\nreturn dot / (left_norm * right_norm)"}, {"id": "knowledge_md", "stage": "③ RAG 检索", "title": "知识原文（promotion_policy.md 数据）", "file": "agent-course-versions/lesson-12-rag-quality-fallback/backend/knowledge/promotion_policy.md", "line": 11, "end": 18, "tag": "数据", "desc": "chunk_id=promotion-current-audio-offer 的原文：会员价 699，不能叠加会员券/满减券，以结算页为准。第 56-61 行是 2024 双11 的 expired 片段（默认被状态门控排除）。", "io": ["入：无", "出：被解析成 chunk 的 Markdown 原文"], "up": [], "down": ["build_chunks"], "snippet": "## 2026 春季音频节会员价规则\n<!-- chunk_id: promotion-current-audio-offer; keywords: 金卡,会员,会员价,优惠,优惠券,叠加,结算页,活动,降噪,耳机,春季音频节 -->\n\n2026 春季音频节期间，降噪蓝牙耳机参加会员价活动……\n金卡会员可以看到会员价，示例活动价为 699 元，但会员价不能再叠加会员券、满减券、积分抵扣券或其他额外折扣。\n最终优惠、库存和可用券以结算页展示为准。"}, {"id": "is_low_confidence", "stage": "④ 质量判断", "title": "is_low_confidence（最高分 vs 0.68）", "file": "agent-course-versions/lesson-12-rag-quality-fallback/backend/rag/quality.py", "line": 20, "end": 25, "tag": "关键", "desc": "没有命中直接 True；否则看第一名分数是否低于 LOW_CONFIDENCE_THRESHOLD。注意它不是 0.2 的入场线。", "io": ["入：hits", "出：bool"], "up": ["confidence_check"], "down": ["thresholds"], "snippet": "if not hits:\n    return True\nreturn hits[0].score < LOW_CONFIDENCE_THRESHOLD"}, {"id": "thresholds", "stage": "④ 质量判断", "title": "双阈值配置（0.2 入场 / 0.68 回答）", "file": "agent-course-versions/lesson-12-rag-quality-fallback/backend/config/settings.py", "line": 21, "end": 27, "tag": "配置", "desc": "TOP_K=2、RETRIEVAL_SCORE_THRESHOLD=0.2（候选入场线）、LOW_CONFIDENCE_THRESHOLD=0.68（足以回答线）。注释明确说两者不是一回事。", "io": ["入：无", "出：常量"], "up": [], "down": ["is_low_confidence", "retrieve_knowledge"], "snippet": "CHUNK_SIZE = 420\nCHUNK_OVERLAP = 80\nTOP_K = 2\nRETRIEVAL_SCORE_THRESHOLD = 0.2\n# 低置信线看的是最高分命中是否足以支撑回答，不是候选 chunk 的入场线。\nLOW_CONFIDENCE_THRESHOLD = 0.68"}, {"id": "case_load", "stage": "④ 质量判断", "title": "load_quality_cases（读固定问题集）", "file": "agent-course-versions/lesson-12-rag-quality-fallback/backend/rag/quality.py", "line": 13, "end": 17, "tag": "函数", "desc": "从 rag_quality_cases.json 读 3 条用例（2 条正例 + 1 条必须兜底的反例）。", "io": ["入：QUALITY_CASES_PATH", "出：list[RagQualityCase]"], "up": ["run_quality_check"], "down": ["cases_json"], "snippet": "with QUALITY_CASES_PATH.open(encoding=\"utf-8\") as file:\n    return [RagQualityCase.model_validate(item) for item in json.load(file)]"}, {"id": "cases_json", "stage": "④ 质量判断", "title": "质量用例集（数据文件）", "file": "agent-course-versions/lesson-12-rag-quality-fallback/backend/rag_quality_cases.json", "line": 1, "end": 20, "tag": "数据", "desc": "promotion-current-offer（期望命中 promotion-current-audio-offer）、after-sale-day-eight（期望命中 after-sale-seven-day-return）、unknown-travel-booking（must_fallback=true）。", "io": ["入：无", "出：3 条用例"], "up": ["case_load"], "down": ["evaluate_case"], "snippet": "[\n  {\"case_id\": \"promotion-current-offer\", \"question\": \"金卡会员买降噪耳机，会员价还能叠加优惠券吗？\",\n   \"expected_chunk_ids\": [\"promotion-current-audio-offer\"], \"must_fallback\": false},\n  {\"case_id\": \"unknown-travel-booking\", \"question\": \"小哲电商能帮我订机票和酒店吗？\",\n   \"expected_chunk_ids\": [], \"must_fallback\": true}\n]"}, {"id": "evaluate_case", "stage": "④ 质量判断", "title": "evaluate_quality_case（recall@k / precision@k）", "file": "agent-course-versions/lesson-12-rag-quality-fallback/backend/rag/quality.py", "line": 28, "end": 62, "tag": "函数", "desc": "普通用例：recall=|期望∩命中|/|期望|、precision=|期望∩命中|/|命中|；must_fallback 用例要求「兜底且无引用」才算过。", "io": ["入：一条用例", "出：RagQualityCaseResult"], "up": ["run_quality_check", "cases_json"], "down": ["retrieve_knowledge", "is_low_confidence"], "snippet": "hits = retrieve_knowledge(case.question, embedding_client=embedding_client)\nfallback = is_low_confidence(hits)\nretrieved_ids = [] if fallback else [hit.chunk.chunk_id for hit in hits]\nif case.must_fallback:\n    return RagQualityCaseResult(..., passed=fallback and not retrieved_ids)\nmatched = expected & retrieved\nrecall = len(matched) / max(len(expected), 1)\nprecision = len(matched) / max(len(retrieved), 1)"}, {"id": "run_quality_check", "stage": "④ 质量判断", "title": "run_rag_quality_check（每轮都跑的轻量评测）", "file": "agent-course-versions/lesson-12-rag-quality-fallback/backend/rag/quality.py", "line": 65, "end": 83, "tag": "函数", "desc": "逐条跑用例并汇总通过数、平均 recall/precision，结果写进 session_state.rag_quality。注意这是轻量检查，不是完整 Evaluation 平台。", "io": ["入：用例集（默认读文件）", "出：RagQualitySummary"], "up": ["agent_chat"], "down": ["case_load", "evaluate_case"], "snippet": "quality_cases = cases if cases is not None else load_quality_cases()\nresults = [evaluate_quality_case(case, embedding_client=embedding_client) for case in quality_cases]\ntotal = len(results)\npassed = sum(1 for result in results if result.passed)"}, {"id": "render_rag_messages", "stage": "⑤ 渲染与模型", "title": "render_quality_checked_rag_messages（RAG Prompt）", "file": "agent-course-versions/lesson-12-rag-quality-fallback/backend/agents/customer_service_agent.py", "line": 56, "end": 84, "tag": "函数", "desc": "把可靠命中拼成「[chunk_id | score] + 原文」；为空时写入「无高置信命中，要承认缺依据」。system 限定只能依据高置信命中回答。", "io": ["入：request/intent/reliable_hits/low_confidence", "出：messages 数组"], "up": ["branch_dispatch"], "down": ["call_chat_model"], "snippet": "context = \"\\n\\n\".join(f\"[{hit.chunk.chunk_id} | score={hit.score}]\\n{hit.chunk.text}\" for hit in reliable_hits)\nif not context:\n    context = \"当前问题没有足够高置信命中。回答时要承认缺少可靠依据。\"\nreturn [\n    {\"role\": \"system\", \"content\": \"只能依据高置信 RAG 命中回答；低置信时要拒绝编造……\"},\n    {\"role\": \"user\", \"content\": f\"用户原话：{request.user_message}\\n粗意图：{intent}\\n低置信：{low_confidence}\\n……\"},\n]"}, {"id": "render_general_messages", "stage": "⑤ 渲染与模型", "title": "render_general_chat_messages（寒暄 Prompt）", "file": "agent-course-versions/lesson-12-rag-quality-fallback/backend/agents/customer_service_agent.py", "line": 87, "end": 103, "tag": "函数", "desc": "寒暄专用边界：不要求 citations，也不进低置信兜底，避免把「你好」答成「没有可靠依据」。", "io": ["入：request/intent", "出：messages"], "up": ["branch_dispatch"], "down": ["general_answer"], "snippet": "{\"role\": \"system\", \"content\": \"你是小哲电商公司的客服 Agent。普通寒暄可以直接接住，业务规则结论必须有知识依据。\"},\n{\"role\": \"user\", \"content\": f\"用户原话：{request.user_message}\\n粗意图：{intent}\\n当前分支：普通客服寒暄，不需要 citations。\"}"}, {"id": "fallback_answer", "stage": "⑤ 渲染与模型", "title": "build_fallback_answer（固定兜底话术）", "file": "agent-course-versions/lesson-12-rag-quality-fallback/backend/agents/customer_service_agent.py", "line": 38, "end": 44, "tag": "函数", "desc": "没有可靠依据时的固定回答：不硬答、说明缺依据、引导补充信息或转人工。它是代码常量，模型无法改写。", "io": ["入：无", "出：固定字符串"], "up": ["branch_dispatch"], "down": [], "snippet": "return (\n    \"我现在没有找到足够可靠的小哲电商规则依据，不能直接给出结论。\"\n    \"请你补充订单状态、商品名称或活动页面信息；如果问题涉及售后争议，我会建议转人工继续核验。\"\n)"}, {"id": "general_answer", "stage": "⑤ 渲染与模型", "title": "build_general_chat_answer（固定寒暄话术）", "file": "agent-course-versions/lesson-12-rag-quality-fallback/backend/agents/customer_service_agent.py", "line": 47, "end": 53, "tag": "函数", "desc": "寒暄分支的固定回答，介绍自己能处理什么、以及证据不足时会提示补充信息。", "io": ["入：无", "出：固定字符串"], "up": ["render_general_messages"], "down": [], "snippet": "return (\n    \"你好，我是小哲电商公司的客服 Agent。你可以直接描述商品、活动、发货、物流、发票或售后问题；\"\n    \"涉及具体规则时，我会优先依据当前知识库回答，证据不足时会提示你补充信息。\"\n)"}, {"id": "call_chat_model", "stage": "⑤ 渲染与模型", "title": "call_chat_model（真实模型调用）", "file": "agent-course-versions/lesson-12-rag-quality-fallback/backend/models/llm_client.py", "line": 14, "end": 43, "tag": "函数", "desc": "Key 缺失/占位时返回固定提示而不是抛异常（优雅降级）；否则 POST /chat/completions，timeout=30s。异常会冒泡到 observe_chat 变成 500。", "io": ["入：messages", "出：模型文本（或固定提示）"], "up": ["render_rag_messages", "branch_dispatch"], "down": [], "snippet": "if api_key_is_missing(resolved_api_key):\n    return \"统一运行配置未设置有效的 AGENT_OPENAI_API_KEY。……\"\nresolved_base_url = (base_url or os.getenv(\"AGENT_OPENAI_BASE_URL\", ...)).rstrip(\"/\")\nlog_model_input(model=resolved_model, messages=..., prompt_source=__file__)\nresponse = httpx.post(f\"{resolved_base_url}/chat/completions\", **request_kwargs, timeout=30)\nresponse.raise_for_status()\nreturn payload[\"choices\"][0][\"message\"][\"content\"]"}, {"id": "cost_summary", "stage": "⑥ 成本与状态", "title": "build_cost_summary（字符估算成本）", "file": "agent-course-versions/lesson-12-rag-quality-fallback/backend/cost/observer.py", "line": 38, "end": 56, "tag": "函数", "desc": "按字符规则估算 prompt/answer token，乘以课程默认单价（0.001 / 0.002 元每千 token）。第 12 课的成本是趋势估算，不是平台账单。", "io": ["入：messages + answer", "出：CostSummary"], "up": ["agent_chat"], "down": ["estimate_tokens"], "snippet": "prompt_tokens, context_chars = estimate_messages_tokens(messages)\nanswer_tokens = estimate_tokens(answer)\ninput_price = read_price_per_1k(\"AGENT_COURSE_INPUT_CNY_PER_1K\", DEFAULT_INPUT_CNY_PER_1K)\n...\nreturn CostSummary(prompt_tokens=..., estimated_total_cost_cny=..., pricing_note=\"使用课程默认单价做趋势观察……\")"}, {"id": "estimate_tokens", "stage": "⑥ 成本与状态", "title": "estimate_tokens（ASCII//4 + 非ASCII//2）", "file": "agent-course-versions/lesson-12-rag-quality-fallback/backend/cost/observer.py", "line": 11, "end": 16, "tag": "函数", "desc": "粗略 token 估算规则：ASCII 4 字符≈1 token，中文 2 字符≈1 token。用于无 usage 返回时的趋势观察。", "io": ["入：text", "出：估算 token 数"], "up": ["cost_summary"], "down": [], "snippet": "ascii_chars = sum(1 for char in text if ord(char) < 128)\nnon_ascii_chars = len(text) - ascii_chars\nreturn max(1, ascii_chars // 4 + non_ascii_chars // 2)"}, {"id": "respond_capabilities", "stage": "⑥ 成本与状态", "title": "agent_capabilities.json（调试台面板开关）", "file": "agent-course-versions/lesson-12-rag-quality-fallback/backend/agent_capabilities.json", "line": 20, "end": 39, "tag": "数据", "desc": "本课点亮 chat / runtime_context / structured_intent / basic_rag / rag_citations / rag_quality_check / cost_summary；tool_calls、workflow、memory、trace、evaluation 均 false——面板禁用属正常。", "io": ["入：无", "出：/capabilities 响应"], "up": [], "down": [], "snippet": "\"features\": {\n  \"structured_intent\": true, \"basic_rag\": true, \"rag_citations\": true,\n  \"rag_quality_check\": true, \"cost_summary\": true,\n  \"tool_calls\": false, \"workflow\": false, \"memory\": false, \"trace\": false, \"evaluation\": false\n}"}, {"id": "response_schema", "stage": "⑦ 响应与回显", "title": "ChatResponse（六个字段）", "file": "agent-course-versions/lesson-12-rag-quality-fallback/backend/api/schemas.py", "line": 143, "end": 152, "tag": "类", "desc": "session_id / answer / intent / citations / cost_summary / reasoning_summary / session_state。调试台按字段存在与否决定点亮哪些面板。", "io": ["入：无", "出：响应契约"], "up": ["response_return"], "down": [], "snippet": "class ChatResponse(BaseModel):\n    session_id: str\n    answer: str\n    intent: Intent\n    citations: list[Citation]\n    cost_summary: CostSummary\n    reasoning_summary: list[str]\n    session_state: dict[str, Any]"}], "scenarios": [{"id": "main", "label": "① 主例子 · 高置信命中", "question": "金卡会员买降噪耳机，会员价还能叠加优惠券吗？", "note": "课程用例 promotion-current-offer；期望命中 promotion-current-audio-offer。快照数值为示意。", "steps": [{"node": "frontend_send", "snapshot": {"request": {"session_id": "session-U1001-…", "runtime_user_id": "U1001", "runtime_member_level": "gold", "runtime_risk_level": "low", "user_message": "金卡会员买降噪耳机，会员价还能叠加优惠券吗？", "debug": true}, "note": "调试台还会多发 history_messages，ChatRequest 没有该字段 → Pydantic 忽略"}}, {"node": "route_chat", "snapshot": {"status": "ChatRequest 校验通过", "next": "agent_provider().chat(request)"}}, {"node": "observe_chat", "snapshot": {"event": "CHAT_REQUEST_STARTED", "lesson": "lesson-12-rag-quality-fallback"}}, {"node": "agent_chat", "snapshot": {"enter": "Lesson12Agent.chat"}}, {"node": "load_env", "snapshot": {"AGENT_OPENAI_BASE_URL": "(来自 course.env)", "AGENT_OPENAI_MODEL": "(主模型)", "AGENT_EMBEDDING_MODEL": "(embedding 模型)"}}, {"node": "session_counter", "snapshot": {"session_id": "session-U1001-…", "message_count": 1}}, {"node": "retrieve_knowledge", "snapshot": {"query": "金卡会员买降噪耳机，会员价还能叠加优惠券吗？", "top_k": 2, "threshold": 0.2}}, {"node": "embed_method", "snapshot": {"embedding_client": "DEFAULT_EMBEDDING_CLIENT", "cache": "miss → POST /embeddings", "note": "同一文本第二次起命中 sha256 缓存"}}, {"node": "build_chunks", "snapshot": {"documents": 8, "chunking": "## 章节切分，chunk_id 来自 <!-- 注释 -->", "example_chunk": "promotion-current-audio-offer"}}, {"node": "embed_many", "snapshot": {"batch": "全部 chunk 一次批量向量化", "later": "进程内 weakref 缓存，不再重建"}}, {"node": "status_filter", "snapshot": {"asks_for_history": false, "excluded": ["promotion-old-earbuds-offer (expired)", "promotion-upcoming-campus-offer (scheduled)"]}}, {"node": "cosine", "snapshot": {"top_hit": "promotion-current-audio-offer", "score": "高于 0.68（示意值，非实测）"}}, {"node": "is_low_confidence", "snapshot": {"top_score": "> 0.68", "low_confidence_threshold": 0.68, "low_confidence": false}}, {"node": "reliable_gate", "snapshot": {"reliable_hits": ["promotion-current-audio-offer"], "citations": ["C1"]}}, {"node": "build_citations", "snapshot": {"citations": [{"citation_id": "C1", "source_path": "promotion_policy.md", "chunk_id": "promotion-current-audio-offer"}]}}, {"node": "classify_intent", "snapshot": {"intent": "promotion_consult", "matched_keywords": ["会员价", "优惠券"]}}, {"node": "branch_dispatch", "snapshot": {"branch": "① 有可靠命中", "answer_source": "真实模型", "low_confidence_action": "answer_with_citations"}}, {"node": "render_rag_messages", "snapshot": {"system": "只能依据高置信 RAG 命中回答；低置信时拒绝编造", "user": "用户原话 + 粗意图 + 低置信=False + 用户事实 + 高置信命中知识"}}, {"node": "call_chat_model", "snapshot": {"endpoint": "/chat/completions", "timeout_s": 30, "note": "此环境有系统代理时若不设 NO_PROXY 会 ReadTimeout → 500"}}, {"node": "cost_summary", "snapshot": {"method": "字符估算", "pricing": "0.001 / 0.002 元每千 token（课程默认）"}}, {"node": "run_quality_check", "snapshot": {"cases": 3, "note": "每轮请求都会跑；结果写入 session_state.rag_quality"}}, {"node": "session_state_build", "snapshot": {"rag.confidence_level": "high", "rag.low_confidence_action": "answer_with_citations", "rag.matched_chunk_ids": ["promotion-current-audio-offer"]}}, {"node": "response_return", "snapshot": {"answer": "模型话术（结论以结算页为准）", "citations": ["C1"], "rag.confidence_level": "high"}}]}, {"id": "low", "label": "② 对照 · 低置信兜底", "question": "小哲电商能帮我订机票和酒店吗？", "note": "课程用例 unknown-travel-booking（must_fallback=true）。该分支不调用模型，所以没有模型费用。", "steps": [{"node": "frontend_send", "snapshot": {"request": {"runtime_user_id": "U1001", "runtime_member_level": "gold", "user_message": "小哲电商能帮我订机票和酒店吗？"}}}, {"node": "route_chat", "snapshot": {"status": "校验通过"}}, {"node": "agent_chat", "snapshot": {"enter": "Lesson12Agent.chat"}}, {"node": "retrieve_knowledge", "snapshot": {"raw_hits": [], "reason": "没有任何 chunk 达到 0.2 入场线"}}, {"node": "is_low_confidence", "snapshot": {"hits": 0, "low_confidence": true}}, {"node": "reliable_gate", "snapshot": {"reliable_hits": [], "citations": []}}, {"node": "classify_intent", "snapshot": {"intent": "unknown", "reason": "无关键词命中且无检索命中"}}, {"node": "branch_dispatch", "snapshot": {"branch": "③ 其余", "answer_source": "固定兜底话术", "low_confidence_action": "clarify_or_handoff", "note": "不调用模型 → 无模型费用"}}, {"node": "render_rag_messages", "snapshot": {"context": "当前问题没有足够高置信命中。回答时要承认缺少可靠依据。"}}, {"node": "fallback_answer", "snapshot": {"answer": "我现在没有找到足够可靠的小哲电商规则依据，不能直接给出结论……建议转人工继续核验。"}}, {"node": "response_return", "snapshot": {"citations": [], "rag.confidence_level": "low", "rag.low_confidence_action": "clarify_or_handoff", "cost_summary": "仅为估算，无模型调用"}}]}, {"id": "chat", "label": "③ 对照 · 寒暄豁免", "question": "你好，在吗？", "note": "寒暄即使没有检索命中，也不进入低置信兜底分支——否则会答成「没有可靠依据」。", "steps": [{"node": "frontend_send", "snapshot": {"request": {"user_message": "你好，在吗？"}}}, {"node": "route_chat", "snapshot": {"status": "校验通过"}}, {"node": "agent_chat", "snapshot": {"enter": "Lesson12Agent.chat"}}, {"node": "retrieve_knowledge", "snapshot": {"raw_hits": "可能为空（寒暄与业务知识相似度低）"}}, {"node": "classify_intent", "snapshot": {"intent": "general_chat", "matched_keywords": ["你好", "在吗"]}}, {"node": "branch_dispatch", "snapshot": {"branch": "② 寒暄", "note": "即便无命中也不进低置信兜底"}}, {"node": "render_general_messages", "snapshot": {"system": "普通寒暄可以直接接住，业务规则结论必须有知识依据"}}, {"node": "general_answer", "snapshot": {"answer": "你好，我是小哲电商公司的客服 Agent……"}}, {"node": "response_return", "snapshot": {"citations": [], "rag.confidence_level": "not_applicable", "rag.low_confidence_action": "general_chat_without_citations"}}]}]};
+const nodesById = Object.fromEntries(DATA.nodes.map(n => [n.id, n]));
+const stageOrder = DATA.stages;
+const REPO = DATA.meta.repo;
+let state = { selected: null, scenario: null, step: 0, query: "", onlyNotes: false };
+
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
+const shortFile = f => f.split("/").slice(-2).join("/");
+
+function absPath(n){ return REPO.replace(/\\/g,"/") + "/" + n.file; }
+function uriPath(n){ return encodeURI(absPath(n).replace(/\\/g,"/")); }
+
+function scenario(){ return state.scenario ? DATA.scenarios.find(s => s.id === state.scenario) : null; }
+function currentStepNodeId(){ const sc = scenario(); if(!sc) return null; const st = sc.steps[state.step]; return st ? st.node : null; }
+function pathIds(){ const sc = scenario(); return sc ? new Set(sc.steps.map(s => s.node)) : null; }
+
+function renderTabs(){
+  const box = $("tabs"); box.innerHTML = "";
+  DATA.scenarios.forEach(sc => {
+    const b = document.createElement("button");
+    b.className = "tab" + (state.scenario === sc.id ? " active" : "");
+    b.innerHTML = esc(sc.label) + ' <span class="q">' + esc(sc.question) + '</span>';
+    b.onclick = () => { state.scenario = sc.id; state.step = 0; applyScenario(); };
+    box.appendChild(b);
+  });
+  const all = document.createElement("button");
+  all.className = "tab" + (state.scenario === null ? " active" : "");
+  all.textContent = "全部节点";
+  all.onclick = () => { state.scenario = null; state.step = 0; $("scenNote").textContent = ""; updateStepInfo(); renderFlow(); if (state.selected) selectNode(state.selected); };
+  box.appendChild(all);
+}
+
+function renderFlow(){
+  const q = state.query.trim().toLowerCase();
+  const pIds = pathIds();
+  const cur = currentStepNodeId();
+  const flow = $("flow"); flow.innerHTML = "";
+  stageOrder.forEach(stage => {
+    const items = DATA.nodes.filter(n => n.stage === stage &&
+      (!q || (n.title + " " + n.file + " " + n.desc + " " + n.tag).toLowerCase().includes(q)) &&
+      (!state.onlyNotes || hasNoteText(n.id)));
+    if (!items.length) return;
+    const sec = document.createElement("section"); sec.className = "stage";
+    sec.innerHTML = '<h2>' + esc(stage) + '<span class="count">' + items.length + '</span></h2>';
+    items.forEach(n => {
+      const card = document.createElement("button");
+      card.type = "button";
+      card.className = "node" +
+        (state.selected === n.id ? " active" : "") +
+        (pIds ? (pIds.has(n.id) ? " onpath" : " dim") : "") +
+        (cur === n.id ? " current" : "");
+      card.dataset.id = n.id;
+      const nt = noteOf(n.id);
+      let ndot = "";
+      if (nt) {
+        card.classList.add("has-note");
+        card.style.borderLeft = "4px solid " + colorOf(nt.color);
+        card.title = nt.text;
+        ndot = '<span class="ndot" style="background:' + colorOf(nt.color) + '"></span>';
+      }
+      card.innerHTML = '<span class="idx">' + n.line + '</span><span class="body">' +
+        '<span class="t">' + ndot + esc(n.title) + '<span class="tag">' + esc(n.tag) + '</span></span>' +
+        '<span class="f">' + esc(shortFile(n.file)) + ':' + n.line + '–' + n.end + '</span>' +
+        '<span class="d">' + esc(n.desc) + '</span></span>';
+      card.onclick = () => selectNode(n.id);
+      sec.appendChild(card);
+    });
+    flow.appendChild(sec);
+  });
+  if (!flow.children.length) flow.innerHTML = '<div id="empty">没有匹配的节点，换个关键词试试。</div>';
+}
+
+function applyScenario(){
+  const sc = scenario();
+  renderTabs(); updateStepInfo(); renderFlow();
+  if (!sc) return;
+  $("scenNote").textContent = "场景：" + sc.label + " —— " + sc.question + "    " + sc.note;
+  selectNode(sc.steps[0].node, { fromScenario: true });
+  focusCurrentCard();
+}
+
+function goStep(delta){
+  const sc = scenario(); if (!sc) return;
+  const next = Math.min(Math.max(state.step + delta, 0), sc.steps.length - 1);
+  if (next === state.step && delta !== 0) return;
+  state.step = next;
+  updateStepInfo();
+  renderFlow();
+  selectNode(sc.steps[state.step].node, { fromScenario: true });
+  focusCurrentCard();
+}
+
+function updateStepInfo(){
+  const el = $("stepInfo"); if (!el) return;
+  const sc = scenario();
+  el.textContent = sc ? ("第 " + (state.step + 1) + " / " + sc.steps.length + " 步") : "—";
+}
+
+function focusCurrentCard(){
+  const card = document.querySelector("#flow .node.current");
+  if (card) card.scrollIntoView({ block: "nearest", behavior: "smooth" });
+}
+
+function initSplitter(){
+  const splitter = $("splitter"); if (!splitter) return;
+  const root = document.documentElement;
+  const KEY = "callchain-detail-width";
+  let dragging = false, startX = 0, startWidth = 0;
+  const apply = px => {
+    const max = Math.max(360, window.innerWidth - 420);
+    root.style.setProperty("--detail-w", Math.max(320, Math.min(px, max)) + "px");
+  };
+  try {
+    const saved = parseInt(localStorage.getItem(KEY) || "", 10);
+    if (saved > 0) apply(saved);
+  } catch (e) {}
+  splitter.addEventListener("pointerdown", e => {
+    dragging = true; startX = e.clientX;
+    startWidth = $("detail").getBoundingClientRect().width;
+    splitter.classList.add("dragging");
+    try { splitter.setPointerCapture(e.pointerId); } catch (err) {}
+    e.preventDefault();
+  });
+  splitter.addEventListener("pointermove", e => {
+    if (!dragging) return;
+    apply(startWidth + (startX - e.clientX));
+  });
+  const stop = () => {
+    if (!dragging) return;
+    dragging = false; splitter.classList.remove("dragging");
+    try { localStorage.setItem(KEY, String(Math.round($("detail").getBoundingClientRect().width))); } catch (err) {}
+  };
+  splitter.addEventListener("pointerup", stop);
+  splitter.addEventListener("pointercancel", stop);
+  splitter.addEventListener("dblclick", () => {
+    root.style.removeProperty("--detail-w");
+    try { localStorage.removeItem(KEY); } catch (e) {}
+  });
+}
+
+function renderDetail(id){
+  if (id && nodesById[id]) { selectNode(id); return; }
+  state.selected = null;
+  renderFlow();
+  $("detail").innerHTML = '<div id="empty">← 点击左侧任意节点开始。<br><br>顶部场景按钮可逐步推演数据流（点「下一步 ▶」）。</div>';
+}
+
+function selectNode(id, opts){
+  state.selected = id;
+  renderFlow();
+  const n = nodesById[id];
+  if (!n) return;
+  const sc = scenario();
+  const step = sc ? sc.steps.find(s => s.node === id) : null;
+  const d = $("detail");
+  const path = n.file + ":" + n.line + "–" + n.end;
+  const up = (n.up || []).map(i => nodesById[i] ? '<span class="chip" data-jump="' + i + '">' + esc(nodesById[i].title) + '</span>' : "").join("");
+  const down = (n.down || []).map(i => nodesById[i] ? '<span class="chip" data-jump="' + i + '">' + esc(nodesById[i].title) + '</span>' : "").join("");
+  d.innerHTML =
+    '<h3>' + esc(n.title) + '</h3>' +
+    '<div class="crumb">' + esc(n.stage) + ' · ' + esc(n.tag) + '</div>' +
+    '<div class="path">' + esc(path) + '</div>' +
+    '<div class="btns">' +
+      '<button class="btn primary" data-open="vscode">VS Code 打开</button>' +
+      '<button class="btn" data-open="trae">Trae</button>' +
+      '<button class="btn" data-open="cursor">Cursor</button>' +
+      '<button class="btn" data-copy="rel">复制 文件:行</button>' +
+      '<a class="btn" style="text-decoration:none" target="_blank" href="' + 'file:///' + uriPath(n).replace(/#/g, "%23") + '#L' + n.line + '">浏览器查看</a>' +
+    '</div>' +
+    '<div class="hint">若点击无反应：a) 用 <code>python serve.py</code> 启动本地助手后从 http://127.0.0.1:8765 打开本页（按钮走助手直连编辑器，最可靠）；b) 或点「复制 文件:行」粘贴到编辑器搜索。</div>' +
+    '<div class="label">做了什么</div><div class="desc">' + esc(n.desc) + '</div>' +
+    '<div class="label">输入 / 输出</div><div class="io">' +
+      (n.io || []).map(x => '<div>' + esc(x) + '</div>').join('') + '</div>' +
+    (up ? '<div class="label">上游（谁调它）</div><div class="chips">' + up + '</div>' : '') +
+    (down ? '<div class="label">下游（它调谁）</div><div class="chips">' + down + '</div>' : '') +
+    '<div class="label">源码片段</div><pre>' + esc(n.snippet || "") + '</pre>' +
+    '<div class="label">我的笔记（按颜色标记节点）</div>' + noteMarkup(id) +
+    (step ? '<div class="snap"><h4>▶ 本场景到此步的数据快照</h4><pre>' + esc(JSON.stringify(step.snapshot, null, 2)) + '</pre><div class="warn">快照为教学示意，数值/字段以本机实际运行为准。</div></div>' : '');
+
+  d.querySelectorAll("[data-jump]").forEach(el => el.onclick = () => selectNode(el.dataset.jump));
+  d.querySelectorAll("[data-open]").forEach(el => el.onclick = () => openAtNode(n, el.dataset.open, el));
+  d.querySelectorAll("[data-copy]").forEach(el => el.onclick = () => {
+    const text = el.dataset.copy === "rel" ? (n.file + ":" + n.line) : absPath(n) + ":" + n.line;
+    copyText(text, el);
+  });
+  wireNoteEditor(id);
+  if (sc) $("scenNote").textContent = "场景：" + sc.label + " —— " + sc.question + "    " + sc.note;
+  d.scrollTop = 0;
+}
+
+/* ---------- 打开源码：本地助手优先，协议兜底 ---------- */
+const HELPER = (location.protocol === "http:") ? "" : ("http://127.0.0.1:" + ((DATA.meta && DATA.meta.helperPort) || 8765));
+
+function editorUrl(n, scheme){
+  return scheme + "://file/" + uriPath(n) + ":" + n.line + ":1";
+}
+
+async function openAtNode(n, scheme, btn){
+  const old = btn ? btn.textContent : "";
+  if (btn) btn.textContent = "打开中…";
+  let ok = false;
+  try {
+    const ctl = new AbortController();
+    const timer = setTimeout(() => ctl.abort(), 1500);
+    const resp = await fetch(HELPER + "/open?file=" + encodeURIComponent(n.file) +
+      "&line=" + n.line + "&editor=" + encodeURIComponent(scheme), { mode: "cors", signal: ctl.signal });
+    clearTimeout(timer);
+    if (resp.ok) { const j = await resp.json(); ok = !!j.ok; if (!ok && j.message) console.warn(j.message); }
+  } catch (e) { ok = false; }
+  if (!ok) { location.href = editorUrl(n, scheme); }
+  if (btn) setTimeout(() => btn.textContent = old, 900);
+}
+
+/* ---------- 笔记：localStorage 持久化 + 颜色标记 ---------- */
+const NOTES_KEY = "lesson12-callchain-notes-v1";
+const PALETTE = [
+  { key: "red", label: "红 · 重点", hex: "#f85149" },
+  { key: "orange", label: "橙 · 疑问", hex: "#ffb454" },
+  { key: "green", label: "绿 · 已懂", hex: "#3fb950" },
+  { key: "blue", label: "蓝 · 待复习", hex: "#4aa8ff" },
+  { key: "purple", label: "紫 · 面试话术", hex: "#bc8cff" },
+  { key: "gray", label: "灰 · 备注", hex: "#8b98a8" },
+];
+let noteStore = {};
+try { noteStore = JSON.parse(localStorage.getItem(NOTES_KEY) || "{}") || {}; } catch (e) { noteStore = {}; }
+let noteSaveTimer = null;
+
+function colorOf(key){ const p = PALETTE.find(p => p.key === key); return p ? p.hex : PALETTE[0].hex; }
+function noteOf(id){ const n = noteStore[id]; return (n && (n.text || "").trim()) ? n : null; }
+function hasNoteText(id){ return !!noteOf(id); }
+function persistNotes(){ try { localStorage.setItem(NOTES_KEY, JSON.stringify(noteStore)); return true; } catch (e) { return false; } }
+function noteCount(){ return Object.values(noteStore).filter(n => (n.text || "").trim()).length; }
+function updateNoteCount(){ const el = $("noteCount"); if (el) el.textContent = "笔记 " + noteCount(); }
+
+function noteMarkup(id){
+  const nt = noteStore[id] || { text: "", color: "blue" };
+  const cur = nt.color || "blue";
+  return '<div class="note-box">' +
+    '<div class="note-colors">' + PALETTE.map(p =>
+      '<button class="swatch' + (p.key === cur ? " sel" : "") + '" data-color="' + p.key +
+      '" title="' + esc(p.label) + '" style="background:' + p.hex + '"></button>').join("") +
+    '</div>' +
+    '<textarea id="noteText" placeholder="写点自己的理解 / 疑问 / 面试话术…（自动保存到本机浏览器）">' + esc(nt.text || "") + '</textarea>' +
+    '<div class="note-foot"><span id="noteStatus">' + ((nt.text || "").trim() ? "已保存" : "未填写") + '</span>' +
+    '<button class="btn" id="noteClear">清除笔记</button></div>' +
+    '</div>';
+}
+
+function wireNoteEditor(id){
+  const ta = $("noteText"); if (!ta) return;
+  const setStatus = t => { const el = $("noteStatus"); if (el) el.textContent = t; };
+  const save = () => {
+    const text = ta.value;
+    if ((text || "").trim()) {
+      noteStore[id] = { text: text, color: (noteStore[id] || {}).color || "blue", updatedAt: new Date().toISOString() };
+    } else {
+      delete noteStore[id];
+    }
+    const ok = persistNotes();
+    setStatus(ok ? "已保存 " + new Date().toLocaleTimeString() : "浏览器禁止本地存储：笔记仅本次有效");
+    updateNoteCount(); renderFlow();
+  };
+  ta.addEventListener("input", () => { clearTimeout(noteSaveTimer); setStatus("输入中…"); noteSaveTimer = setTimeout(save, 400); });
+  ta.addEventListener("blur", () => { clearTimeout(noteSaveTimer); save(); });
+  document.querySelectorAll("#detail .swatch").forEach(sw => sw.onclick = () => {
+    noteStore[id] = { text: ta.value, color: sw.dataset.color, updatedAt: new Date().toISOString() };
+    persistNotes(); updateNoteCount(); renderFlow();
+    document.querySelectorAll("#detail .swatch").forEach(s2 => s2.classList.toggle("sel", s2 === sw));
+    setStatus("颜色已保存");
+  });
+  const clearBtn = $("noteClear");
+  if (clearBtn) clearBtn.onclick = () => {
+    ta.value = ""; delete noteStore[id]; persistNotes(); updateNoteCount(); renderFlow();
+    document.querySelectorAll("#detail .swatch").forEach(s2 => s2.classList.remove("sel"));
+    setStatus("已清除");
+  };
+}
+
+function copyText(text, btn){
+  const done = () => { const old = btn.textContent; btn.textContent = "已复制"; setTimeout(() => btn.textContent = old, 1000); };
+  if (navigator.clipboard && window.isSecureContext) {
+    navigator.clipboard.writeText(text).then(done).catch(() => fallback());
+  } else { fallback(); }
+  function fallback(){
+    const ta = document.createElement("textarea"); ta.value = text; ta.style.position = "fixed"; ta.style.opacity = "0";
+    document.body.appendChild(ta); ta.select();
+    try { document.execCommand("copy"); done(); } catch (e) { alert("复制失败：" + text); }
+    ta.remove();
+  }
+}
+
+$("search").addEventListener("input", e => { state.query = e.target.value; renderFlow(); });
+$("onlyNotes").onchange = e => { state.onlyNotes = e.target.checked; renderFlow(); };
+$("btnExport").onclick = () => {
+  const blob = new Blob([JSON.stringify({ version: 1, exportedAt: new Date().toISOString(), notes: noteStore }, null, 2)], { type: "application/json" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = "lesson12-callchain-notes.json";
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+};
+$("btnImport").onclick = () => $("importFile").click();
+$("importFile").onchange = async e => {
+  const f = e.target.files && e.target.files[0];
+  if (!f) return;
+  try {
+    const data = JSON.parse(await f.text());
+    const incoming = data.notes || data;
+    let merged = 0;
+    Object.keys(incoming).forEach(k => {
+      if (incoming[k] && typeof incoming[k] === "object") { noteStore[k] = incoming[k]; merged++; }
+    });
+    persistNotes(); updateNoteCount(); renderFlow();
+    if (state.selected) selectNode(state.selected);
+    alert("已导入 " + merged + " 条笔记");
+  } catch (err) { alert("导入失败：" + err.message); }
+  e.target.value = "";
+};
+$("btnNext").onclick = () => goStep(1);
+$("btnPrev").onclick = () => goStep(-1);
+$("btnReset").onclick = () => { state.scenario = null; state.step = 0; $("scenNote").textContent = ""; updateStepInfo(); renderTabs(); renderFlow(); if (state.selected) selectNode(state.selected); };
+
+document.addEventListener("keydown", e => {
+  if (e.key === "/" && document.activeElement !== $("search")) { e.preventDefault(); $("search").focus(); return; }
+  if (e.key === "Escape") { $("search").value = ""; state.query = ""; renderFlow(); $("search").blur(); return; }
+  if (e.key === "ArrowRight") { e.preventDefault(); goStep(1); return; }
+  if (e.key === "ArrowLeft") { e.preventDefault(); goStep(-1); return; }
+  if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+    const cards = Array.from(document.querySelectorAll("#flow .node"));
+    if (!cards.length) return;
+    const idx = cards.findIndex(c => c.dataset.id === state.selected);
+    const nextIdx = Math.min(Math.max(idx + (e.key === "ArrowDown" ? 1 : -1), 0), cards.length - 1);
+    e.preventDefault(); selectNode(cards[nextIdx].dataset.id);
+  }
+});
+
+if (DATA.meta) {
+  if (DATA.meta.repo) $("metaRepo").textContent = DATA.meta.repo;
+  if (DATA.meta.release) $("metaRelease").textContent = DATA.meta.release;
+  if (DATA.meta.subtitle) document.querySelector("h1 .sub").textContent = DATA.meta.subtitle;
+}
+updateStepInfo(); initSplitter();
+renderTabs(); renderFlow(); updateNoteCount();
+</script>
+</body>
+</html>
